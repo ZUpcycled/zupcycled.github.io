@@ -7,7 +7,7 @@
    ========================================================= */
 export const firebaseConfig = {
   apiKey: 'AIzaSyAkOomZa2bU38hfWfs-48CJ_xf-BCYKae4',
-  authDomain: 'zupcycled-cc329.firebaseapp.com',
+  authDomain: 'zupcycled-cc329.web.app',
   projectId: 'zupcycled-cc329',
   appId: '1:58447420679:web:8b85ca5565223f15c239a2'
 };
