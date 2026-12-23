@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>My orders — Zupcycled</title>
+<style>body{margin:0 auto;max-width:640px;padding:24px;background:#080808;color:#f1f0eb;font:17px/1.6 system-ui,sans-serif}a{color:#a78bfa}li{list-style:none;border-top:1px solid #333;padding:16px 0}ul{padding:0}b{color:#a78bfa}</style></head><body>
+<p><a href="index.html">Zupcycled</a></p><h1>My orders</h1><p id="msg">Loading…</p><ul id="list"></ul>
+<script type="module">
+import {firebaseConfig} from './firebase-config.js';
+const B='https://www.gstatic.com/firebasejs/10.14.1/firebase-';
+const [{initializeApp},A,F]=await Promise.all([import(B+'app.js'),import(B+'auth.js'),import(B+'firestore.js')]);
+const app=initializeApp(firebaseConfig), db=F.getFirestore(app), msg=document.getElementById('msg'), list=document.getElementById('list');
+A.onAuthStateChanged(A.getAuth(app),u=>{
+  if(!u){msg.innerHTML='<a href="login.html?next=my-orders.html">Sign in to see your orders</a>';return}
+  F.onSnapshot(F.query(F.collection(db,'orders'),F.where('uid','==',u.uid)),s=>{
+    msg.textContent=s.empty?'You have no orders yet.':'';
+    list.replaceChildren(...s.docs.sort((a,b)=>b.id.localeCompare(a.id)).map(x=>{
+      const o=x.data(), li=document.createElement('li'), st=document.createElement('b');
+      st.textContent=o.status; li.append(x.id+' · '+o.d.product+' · ₹'+o.total+' · ',st); return li;
+    }));
+  },()=>msg.textContent='Could not load your orders. Please refresh.');
+});
+</script></body></html>
