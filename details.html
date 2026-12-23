@@ -238,7 +238,7 @@
         <li><b>02</b><span>We email you the <strong style="color:var(--fg);font-weight:500">exact processor model, its condition</strong> and how to pay. Check your inbox (and spam) for a message about your order ID.</span></li>
         <li><b>03</b><span>After payment is confirmed, we make and ship your piece.</span></li>
       </ol>
-      <p class="lead" style="margin-top:36px"><a class="btn btn--ghost" href="index.html">BACK TO THE STORY <span aria-hidden="true">↗</span></a></p>
+      <p class="lead" style="margin-top:36px"><a class="btn btn--ghost" href="index.html">BACK TO THE STORY <span aria-hidden="true">↗</span></a> <a class="btn btn--ghost" href="my-orders.html">TRACK MY ORDER</a></p>
     </section>
 
     <div class="layout" id="main">
@@ -601,11 +601,10 @@
 
       btn.disabled = true; btn.firstChild.textContent = 'SENDING… ';
       try {
-        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 15000);
-        const r = await fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data), signal: ctl.signal });
-        clearTimeout(to);
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.success === false) throw new Error(j.message || 'send failed');
+        if (!window.saveOrder) throw new Error('database not ready');
+        await Promise.race([window.saveOrder(id, data, order.price + order.shipping), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000))]);
+        /* Email is only an alert: the order is already saved, so a mail failure is ignored */
+        fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data), keepalive: true }).catch(() => {});
         write('upcycled_last_order', { id, product: order.name, total: order.price + order.shipping, at: Date.now() });
         write('upcycled_order', null);                              // selection used up
         $('#oid').textContent = id; $('#doneName').textContent = val('name').split(' ')[0] + '.';
@@ -637,7 +636,15 @@
       const V = '10.14.1';
       const { initializeApp } = await import('https://www.gstatic.com/firebasejs/' + V + '/firebase-app.js');
       const { getAuth, onAuthStateChanged } = await import('https://www.gstatic.com/firebasejs/' + V + '/firebase-auth.js');
-      onAuthStateChanged(getAuth(initializeApp(cfg)), (u) => {
+      const app = initializeApp(cfg), auth = getAuth(app);
+      const F = await import('https://www.gstatic.com/firebasejs/' + V + '/firebase-firestore.js');
+      window.saveOrder = (id, data, total) => {
+        const u = auth.currentUser;
+        if (!u) return Promise.reject(new Error('signed out'));
+        const { access_key, ...d } = data;
+        return F.setDoc(F.doc(F.getFirestore(app), 'orders', id), { uid: u.uid, email: u.email, status: 'Pending', paymentRef: '', total, createdAt: F.serverTimestamp(), d });
+      };
+      onAuthStateChanged(auth, (u) => {
         if (!u) { try { localStorage.removeItem('upcycled_user'); } catch (e) { /* ignore */ } location.replace('login.html?next=details.html'); }
       });
     } catch (e) { /* offline or blocked: the page still works with the stored sign-in */ }
