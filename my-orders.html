@@ -1,19 +1,42 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>My orders — Zupcycled</title>
-<style>body{margin:0 auto;max-width:640px;padding:24px;background:#080808;color:#f1f0eb;font:17px/1.6 system-ui,sans-serif}a{color:#a78bfa}li{list-style:none;border-top:1px solid #333;padding:16px 0}ul{padding:0}b{color:#a78bfa}</style></head><body>
-<p><a href="index.html">Zupcycled</a></p><h1>My orders</h1><p id="msg">Loading…</p><ul id="list"></ul>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>My account — Zupcycled</title>
+<style>
+body{margin:0 auto;max-width:720px;padding:24px;background:#080808;color:#f1f0eb;font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+a,button{color:#a78bfa}button{font:inherit;background:none;border:1px solid #a78bfa;padding:8px 16px;cursor:pointer}
+nav{display:flex;gap:20px}h2{margin-top:36px;font-size:20px}
+dl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px}dt{color:#999}dd{margin:0}
+article{border:1px solid #333;padding:16px;margin:12px 0}b{color:#a78bfa}
+</style></head><body>
+<nav><a href="index.html">Home</a><a href="shop.html">Shop</a></nav>
+<h1>My account</h1><p id="msg">Loading…</p>
+<div id="app" hidden>
+<dl id="me"></dl><button id="out">Sign out</button>
+<h2>My orders</h2><div id="list"></div>
+</div>
 <script type="module">
 import {firebaseConfig} from './firebase-config.js';
 const B='https://www.gstatic.com/firebasejs/10.14.1/firebase-';
 const [{initializeApp},A,F]=await Promise.all([import(B+'app.js'),import(B+'auth.js'),import(B+'firestore.js')]);
-const app=initializeApp(firebaseConfig), db=F.getFirestore(app), msg=document.getElementById('msg'), list=document.getElementById('list');
-A.onAuthStateChanged(A.getAuth(app),u=>{
-  if(!u){msg.innerHTML='<a href="login.html?next=my-orders.html">Sign in to see your orders</a>';return}
-  F.onSnapshot(F.query(F.collection(db,'orders'),F.where('uid','==',u.uid)),s=>{
-    msg.textContent=s.empty?'You have no orders yet.':'';
-    list.replaceChildren(...s.docs.sort((a,b)=>b.id.localeCompare(a.id)).map(x=>{
-      const o=x.data(), li=document.createElement('li'), st=document.createElement('b');
-      st.textContent=o.status; li.append(x.id+' · '+o.d.product+' · ₹'+o.total+' · ',st); return li;
-    }));
-  },()=>msg.textContent='Could not load your orders. Please refresh.');
+const app=initializeApp(firebaseConfig), auth=A.getAuth(app), db=F.getFirestore(app);
+const $=id=>document.getElementById(id);
+const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
+const pairs=(box,rows)=>box.replaceChildren(...rows.filter(r=>r[1]).flatMap(([k,v])=>[el('dt',k),el('dd',v)]));
+let stop=null;
+$('out').onclick=async()=>{await A.signOut(auth);localStorage.removeItem('upcycled_user')};
+A.onAuthStateChanged(auth,u=>{
+  stop?.(); $('app').hidden=!u; $('list').replaceChildren();
+  if(!u){$('msg').innerHTML='<a href="login.html?next=my-orders.html">Sign in to see your account</a>';return}
+  $('msg').textContent='';
+  pairs($('me'),[['Name',u.displayName],['Email',u.email]]);
+  stop=F.onSnapshot(F.query(F.collection(db,'orders'),F.where('uid','==',u.uid)),s=>{
+    const orders=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(b.createdAt?.seconds??Infinity)-(a.createdAt?.seconds??Infinity));
+    const d=orders[0]?.d;
+    if(d) pairs($('me'),[['Name',d.customer_name],['Email',u.email],['Mobile',d.primary_mobile],['Address',d.delivery_address]]);
+    $('list').replaceChildren(...(orders.length?orders.map(o=>{
+      const card=el('article'), dl=el('dl');
+      pairs(dl,[['Order',o.id],['Product',o.d.product],['Total','₹'+o.total],['Ordered',o.d.submitted_at],['Status',o.status]]);
+      dl.lastChild.style.cssText='color:#a78bfa;font-weight:700';
+      card.append(dl); return card;
+    }):[el('p','You have no orders yet.')]));
+  },e=>$('msg').textContent='Could not load your orders ('+e.code+').');
 });
 </script></body></html>
