@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Zupcycled admin</title>
+<style>
+body{margin:0;background:#000;color:#d7d3e8;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:16px;max-width:1000px;margin-inline:auto}
+h1{font-size:16px;color:#a78bfa}
+input,select,button{font:inherit;background:#000;color:inherit;border:1px solid #4b4266;padding:8px;min-height:40px}
+button{cursor:pointer;color:#a78bfa}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+details{border-top:1px solid #2a2540;padding:8px 0;overflow-wrap:anywhere}
+summary{cursor:pointer}dl{display:grid;grid-template-columns:minmax(90px,200px) 1fr;gap:2px 12px}dt{color:#888}dd{margin:0}
+</style></head><body>
+<h1>zupcycled@admin:~$</h1>
+<div id="login" class="bar"><input id="em" type="email" placeholder="admin email" autocomplete="username"><input id="pw" type="password" placeholder="password" autocomplete="current-password"><button id="in">login</button></div>
+<p id="msg" role="status"></p>
+<main id="app" hidden>
+<p id="stats"></p>
+<div class="bar"><input id="q" placeholder="search name, phone, order id"><select id="f"><option value="">all statuses</option></select><button id="csv">export csv</button><button id="out">logout</button></div>
+<div id="list"></div>
+</main>
+<script type="module">
+import {firebaseConfig} from './firebase-config.js';
+const B='https://www.gstatic.com/firebasejs/10.14.1/firebase-';
+const [{initializeApp},A,F]=await Promise.all([import(B+'app.js'),import(B+'auth.js'),import(B+'firestore.js')]);
+const app=initializeApp(firebaseConfig,'admin'), auth=A.getAuth(app), db=F.getFirestore(app);
+const $=s=>document.querySelector(s), S=['Pending','Confirmed','Making','Shipped','Delivered','Rejected'];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>$('#msg').textContent=t;
+let orders=[], stop=null;
+$('#f').innerHTML+=S.map(s=>`<option>${s}</option>`).join('');
+$('#in').onclick=()=>A.signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value).catch(e=>say('Login failed: '+e.code));
+$('#pw').onkeydown=e=>{if(e.key==='Enter')$('#in').click()};
+$('#out').onclick=()=>A.signOut(auth);
+A.onAuthStateChanged(auth,u=>{
+  stop?.(); orders=[]; $('#list').innerHTML=''; $('#pw').value='';
+  $('#login').hidden=!!u; $('#app').hidden=!u; say('');
+  if(u) stop=F.onSnapshot(F.query(F.collection(db,'orders'),F.orderBy('createdAt','desc')),
+    s=>{orders=s.docs.map(x=>({id:x.id,...x.data()}));draw()},
+    e=>say('Cannot read orders ('+e.code+'). Check the admin UID in the rules.'));
+});
+function draw(){
+  const q=$('#q').value.toLowerCase(), f=$('#f').value;
+  const open=new Set([...document.querySelectorAll('details[open]')].map(x=>x.dataset.id));
+  const paid=orders.filter(o=>!['Pending','Rejected'].includes(o.status));
+  $('#stats').textContent=`orders ${orders.length} | pending ${orders.filter(o=>o.status==='Pending').length} | clients ${new Set(orders.map(o=>o.email)).size} | confirmed sales ₹${paid.reduce((a,o)=>a+Number(o.total),0).toLocaleString('en-IN')}`;
+  $('#list').innerHTML=orders.filter(o=>(!f||o.status===f)&&JSON.stringify([o.id,o.email,o.d]).toLowerCase().includes(q)).map(o=>`
+  <details data-id="${esc(o.id)}"${open.has(o.id)?' open':''}><summary>[${esc(o.status)}] ${esc(o.id)} · ${esc(o.d.customer_name)} · ₹${esc(o.total)} · client orders: ${orders.filter(x=>x.email===o.email).length}</summary>
+  <dl>${Object.entries(o.d).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}<dt>login email</dt><dd>${esc(o.email)}</dd></dl>
+  <div class="bar"><select>${S.map(s=>`<option${s===o.status?' selected':''}>${s}</option>`).join('')}</select><input value="${esc(o.paymentRef)}" placeholder="UPI / bank ref you verified"><button>save</button></div></details>`).join('')||'No orders to show.';
+}
+$('#q').oninput=$('#f').onchange=draw;
+$('#list').onclick=async e=>{
+  if(e.target.tagName!=='BUTTON')return;
+  const d=e.target.closest('details'), status=d.querySelector('select').value, paymentRef=d.querySelector('input').value.trim();
+  if(!['Pending','Rejected'].includes(status)&&!paymentRef)return say('Enter the payment reference before marking it '+status+'.');
+  try{await F.updateDoc(F.doc(db,'orders',d.dataset.id),{status,paymentRef});say('Saved '+d.dataset.id)}catch(x){say('Not saved: '+x.code)}
+};
+$('#csv').onclick=()=>{
+  const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const keys=[...new Set(orders.flatMap(o=>Object.keys(o.d)))];
+  const rows=[['id','status','paymentRef','total','email',...keys],...orders.map(o=>[o.id,o.status,o.paymentRef,o.total,o.email,...keys.map(k=>o.d[k])])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download='zupcycled-orders.csv';a.click();
+};
+</script></body></html>
