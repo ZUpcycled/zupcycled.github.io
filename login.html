@@ -165,7 +165,7 @@
   const say = (t, err) => { status.textContent = t; status.className = 'status' + (err ? ' err' : ''); };
 
   const params = new URLSearchParams(location.search);
-  const OK_NEXT = ['my-orders.html', 'details.html', 'shop.html', 'index.html'];             // only our own pages are allowed as a destination
+  const OK_NEXT = ['account.html', 'my-orders.html', 'details.html', 'shop.html', 'index.html'];             // only our own pages are allowed as a destination
   const next = OK_NEXT.includes(params.get('next')) ? params.get('next') : 'details.html';
   const switching = params.has('switch') || params.has('signout');
 
