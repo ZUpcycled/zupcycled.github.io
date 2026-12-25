@@ -264,4 +264,4 @@
 })();
 
 /* My account button on the front page */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'account.js' }));
+document.head.appendChild(Object.assign(document.createElement('script')
